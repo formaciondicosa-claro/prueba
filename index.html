@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSTA · Admin Salud</title>
+
+<style>
+:root{
+  --violeta:#a78bfa;
+  --violeta-osc:#7c3aed;
+  --bg:#030712;
+  --card:#0f172a;
+  --text:#e5e7eb;
+  --muted:#9ca3af;
+}
+*{
+  box-sizing:border-box;
+  font-family:system-ui,Segoe UI,Roboto,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+}
+header{
+  padding:1rem 1.5rem;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  border-bottom:1px solid rgba(148,163,184,0.3);
+  background:#020617;
+}
+h1{
+  font-size:1rem;
+  color:var(--violeta);
+  margin:0;
+}
+header .sub{
+  font-size:.75rem;
+  color:var(--muted);
+}
+.btn-out{
+  border-radius:999px;
+  border:1px solid var(--violeta);
+  background:none;
+  color:var(--violeta);
+  padding:.35rem .9rem;
+  font-size:.78rem;
+  cursor:pointer;
+}
+main{
+  max-width:900px;
+  margin:1.5rem auto 2.5rem;
+  padding:0 1rem;
+}
+.card{
+  background:var(--card);
+  padding:1.2rem 1.3rem;
+  border-radius:1rem;
+  border:1px solid rgba(148,163,184,0.35);
+  margin-bottom:1rem;
+  box-shadow:0 16px 32px rgba(0,0,0,0.6);
+}
+.card h2{
+  margin:0 0 .4rem;
+  font-size:.95rem;
+}
+.card p{
+  margin:.15rem 0 .7rem;
+  font-size:.8rem;
+  color:var(--muted);
+}
+.row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:.6rem;
+  align-items:center;
+}
+input[type="file"]{
+  padding:.55rem .7rem;
+  border-radius:.6rem;
+  border:1px solid rgba(148,163,184,0.5);
+  background:#020617;
+  color:var(--muted);
+  font-size:.8rem;
+}
+.btn{
+  padding:.55rem 1.1rem;
+  border-radius:.7rem;
+  border:none;
+  cursor:pointer;
+  font-size:.8rem;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  gap:.35rem;
+}
+.btn-violeta{
+  background:linear-gradient(135deg,var(--violeta-osc),#4f46e5);
+  color:#fff;
+  box-shadow:0 12px 24px rgba(79,70,229,0.7);
+}
+.log{
+  margin-top:.45rem;
+  font-size:.78rem;
+  color:var(--muted);
+  min-height:1.2rem;
+}
+.badge{
+  display:inline-flex;
+  align-items:center;
+  gap:.3rem;
+  font-size:.72rem;
+  padding:.2rem .55rem;
+  border-radius:999px;
+  background:rgba(15,23,42,0.9);
+  border:1px solid rgba(148,163,184,0.6);
+  color:var(--muted);
+}
+.badge span.dot{
+  width:7px;
+  height:7px;
+  border-radius:999px;
+  background:#22c55e;
+}
+@media(max-width:600px){
+  .row{flex-direction:column;align-items:flex-start;}
+  header{flex-direction:column;align-items:flex-start;gap:.4rem;}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div>
+    <h1>SSTA · Admin Salud</h1>
+    <div class="sub">Carga masiva SIID + exámenes médicos (solo admin_salud)</div>
+  </div>
+  <button id="btnLogout" class="btn-out">Cerrar sesión</button>
+</header>
+
+<main>
+
+  <div class="card">
+    <h2>📤 Cargar base SIID (empleados_general)</h2>
+    <p>
+      Usa el archivo descargado de SIID. Se excluyen automáticamente
+      <strong>contratistas</strong> y <strong>aprendices</strong> (contrato de aprendizaje).
+    </p>
+    <div class="row">
+      <input type="file" id="fileSIID" accept=".xlsx,.xls">
+      <button class="btn btn-violeta" id="btnSIID">Subir base SIID</button>
+      <div class="badge">
+        <span class="dot"></span>
+        <span>Guarda en colección: empleados_general</span>
+      </div>
+    </div>
+    <div id="logSIID" class="log"></div>
+  </div>
+
+  <div class="card">
+    <h2>📤 Cargar exámenes médicos (empleados_salud)</h2>
+    <p>
+      Archivo con columnas: <strong>CEDULA, NOMBRE, CARGO, CIUDAD, IPS, FECHA ULTIMO EXAMEN, FECHA VENCIMIENTO</strong>.
+    </p>
+    <div class="row">
+      <input type="file" id="fileSALUD" accept=".xlsx,.xls">
+      <button class="btn btn-violeta" id="btnSALUD">Subir exámenes</button>
+      <div class="badge">
+        <span class="dot"></span>
+        <span>Guarda en colección: empleados_salud</span>
+      </div>
+    </div>
+    <div id="logSALUD" class="log"></div>
+  </div>
+
+</main>
+
+<!-- XLSX para leer Excel -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js";
+
+/* 🔥 Configuración Firebase (tu proyecto registro-ssta) */
+const firebaseConfig = {
+  apiKey: "AIzaSyAxVqxEKq_RGBb4HYcA5Pf1WBU1E0GoSOo",
+  authDomain: "registro-ssta.firebaseapp.com",
+  projectId: "registro-ssta",
+  storageBucket: "registro-ssta.appspot.com",
+  messagingSenderId: "685291863640",
+  appId: "1:685291863640:web:fe95f6396558bb594a942d"
+};
+
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db   = getFirestore(app);
+
+/* 🔐 Verificar que esté logueado, si no → login.html */
+onAuthStateChanged(auth, async (user)=>{
+  if(!user){
+    window.location.href = "login.html";
+    return;
+  }
+
+  // (opcional) aquí podríamos validar rol admin_salud en usuarios_roles
+  // pero ya lo haces en el login; esto queda solo como refuerzo si lo quieres luego.
+});
+
+/* 🚪 Cerrar sesión */
+document.getElementById("btnLogout").addEventListener("click", ()=>{
+  signOut(auth).then(()=>window.location.href="login.html");
+});
+
+/* 🧠 Utilidad: leer Excel a JSON */
+function leerExcel(file){
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onload = e=>{
+      const data = new Uint8Array(e.target.result);
+      const wb   = XLSX.read(data,{type:"array"});
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(ws);
+      resolve(json);
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+/* 🚫 Filtro: excluir contratistas y aprendices */
+function excluirNoPermitidos(row){
+  const contratista = (row.CONTRATISTA || row.contratista || "").toString().trim().toLowerCase();
+  const tipoContrato = (row["TIPO CONTRATO"] || row.tipoContrato || "").toString().trim().toLowerCase();
+
+  // Contratistas (SI / SÍ / 1 / TRUE / "contratista")
+  if(["si","sí","1","true","contratista"].includes(contratista)) return false;
+
+  // Aprendices: cualquier cosa que contenga "aprend" (aprendiz, aprendizaje, etc.)
+  if(tipoContrato.includes("aprend")) return false;
+
+  return true;
+}
+
+/* 🔁 SUBIR SIID con batch (rápido) */
+const fileSIID = document.getElementById("fileSIID");
+const logSIID  = document.getElementById("logSIID");
+document.getElementById("btnSIID").addEventListener("click", async ()=>{
+  const file = fileSIID.files[0];
+  if(!file){
+    alert("Selecciona un archivo SIID (.xlsx)");
+    return;
+  }
+
+  logSIID.textContent = "Leyendo archivo SIID…";
+  try{
+    const rows = await leerExcel(file);
+    logSIID.textContent = `Filas leídas: ${rows.length}. Procesando…`;
+
+    let batch = writeBatch(db);
+    let ops   = 0;
+    let count = 0;
+
+    for(const r of rows){
+      // Excluir contratistas y aprendices
+      if(!excluirNoPermitidos(r)) continue;
+
+      // Cédula: puede venir como "Identificación" o similar
+      const cedula = (r["Identificación"] || r["IDENTIFICACIÓN"] || r.CEDULA || r.Cédula || "").toString().trim();
+      if(!cedula) continue;
+
+      const ref = doc(db,"empleados_general",cedula);
+
+      batch.set(ref,{
+        ciudad: r["CIUDAD DONDE LABORA"] || r.CIUDAD || "",
+        correo: r["E-MAIL CORPORATIVO"] || r["E-MAIL"] || "",
+        telefono: r.Celular || r["Celular"] || r["Teléfono"] || r["TELEFONO"] || "",
+        contratista: r.CONTRATISTA || "",
+        tipoContrato: r["TIPO CONTRATO"] || "",
+        jefe: r["JEFE INMEDIATO"] || "",
+        // si después quieres guardar cargo del jefe u otros campos, se agregan aquí
+      });
+
+      ops++;
+      count++;
+
+      // 🔥 Enviar batch cada 400 docs
+      if(ops >= 400){
+        await batch.commit();
+        batch = writeBatch(db);
+        ops   = 0;
+        logSIID.textContent = `Guardando… (${count} registros)`;
+      }
+    }
+
+    if(ops > 0){
+      await batch.commit();
+    }
+
+    logSIID.textContent = `✔ Base SIID cargada correctamente. Registros guardados: ${count}`;
+  }catch(err){
+    console.error(err);
+    logSIID.textContent = "❌ Error cargando SIID: " + err.message;
+  }
+});
+
+/* 🔁 SUBIR EXÁMENES con batch (rápido) */
+const fileSALUD = document.getElementById("fileSALUD");
+const logSALUD  = document.getElementById("logSALUD");
+document.getElementById("btnSALUD").addEventListener("click", async ()=>{
+  const file = fileSALUD.files[0];
+  if(!file){
+    alert("Selecciona un archivo de exámenes (.xlsx)");
+    return;
+  }
+
+  logSALUD.textContent = "Leyendo archivo de exámenes…";
+  try{
+    const rows = await leerExcel(file);
+    logSALUD.textContent = `Filas leídas: ${rows.length}. Procesando…`;
+
+    let batch = writeBatch(db);
+    let ops   = 0;
+    let count = 0;
+
+    for(const r of rows){
+      const cedula = (r.CEDULA || r.Cedula || r.Identificacion || r["Identificación"] || "").toString().trim();
+      if(!cedula) continue;
+
+      const ref = doc(db,"empleados_salud",cedula);
+
+      batch.set(ref,{
+        nombre: r.NOMBRE || r.Nombre || "",
+        cargo: r.CARGO || "",
+        ciudad: r.CIUDAD || "",
+        ips: r.IPS || "",
+        fechaExamen: r["FECHA ULTIMO EXAMEN"] || r["FECHA ÚLTIMO EXAMEN"] || "",
+        fechaVencimiento: r["FECHA VENCIMIENTO"] || ""
+      });
+
+      ops++;
+      count++;
+
+      if(ops >= 400){
+        await batch.commit();
+        batch = writeBatch(db);
+        ops   = 0;
+        logSALUD.textContent = `Guardando… (${count} registros)`;
+      }
+    }
+
+    if(ops > 0){
+      await batch.commit();
+    }
+
+    logSALUD.textContent = `✔ Exámenes cargados correctamente. Registros guardados: ${count}`;
+  }catch(err){
+    console.error(err);
+    logSALUD.textContent = "❌ Error cargando exámenes: " + err.message;
+  }
+});
+</script>
+
+</body>
+</html>
